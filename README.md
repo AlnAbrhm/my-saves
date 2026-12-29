@@ -15,7 +15,7 @@ Cursor-hosted **private** app only (never public or team). No multi-user, sharin
 
 - Library with paste-URL save, search, type/category filters, masonry cards, detail drawer
 - Items API: create / list / get / delete; dedupe by `canonical_url`
-- OG metadata fetch + classify (LLM when `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` bound; **mock fallback** otherwise — save never blocks)
+- OG metadata fetch for link previews (title / description / image). No auto-categorize / LLM classify for now.
 - Extension: options (API base + key), toolbar page save, context-menu image & selection
 
 **Deferred:** Spaces (saved filters) — polish pass; PDF save — Phase 2.

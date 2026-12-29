@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { classifyItem } from "./classify";
 import { sql } from "./db";
 import { fetchPageMeta } from "./metadata";
 import type {
@@ -10,7 +9,7 @@ import type {
   ItemSource,
   Tag,
 } from "./types";
-import { canonicalizeUrl, slugify } from "./url";
+import { canonicalizeUrl } from "./url";
 
 type ItemRow = {
   id: string;
@@ -166,61 +165,6 @@ export async function deleteItem(id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function upsertTag(name: string): Promise<string> {
-  const slug = slugify(name);
-  const existing = await sql<{ id: string }>(
-    `select id from tags where slug = $1`,
-    [slug],
-  );
-  if (existing[0]) return existing[0].id;
-  const id = `tag_${randomUUID().slice(0, 8)}`;
-  await sql(`insert into tags (id, name, slug) values ($1, $2, $3)`, [
-    id,
-    name.trim() || slug,
-    slug,
-  ]);
-  return id;
-}
-
-async function applyClassify(
-  itemId: string,
-  classified: Awaited<ReturnType<typeof classifyItem>>,
-): Promise<void> {
-  const cat = await sql<{ id: string }>(
-    `select id from categories where slug = $1`,
-    [classified.category_slug],
-  );
-  const categoryId = cat[0]?.id ?? "cat_uncategorized";
-  await sql(`delete from item_categories where item_id = $1`, [itemId]);
-  await sql(
-    `insert into item_categories (item_id, category_id) values ($1, $2) on conflict do nothing`,
-    [itemId, categoryId],
-  );
-  await sql(`delete from item_tags where item_id = $1`, [itemId]);
-  for (const tagName of classified.tags) {
-    const tagId = await upsertTag(tagName);
-    await sql(
-      `insert into item_tags (item_id, tag_id) values ($1, $2) on conflict do nothing`,
-      [itemId, tagId],
-    );
-  }
-  await sql(
-    `update items set
-      content_type = $2,
-      status = 'ready',
-      description = coalesce(nullif(description, ''), $3),
-      raw_meta = coalesce(raw_meta, '{}'::jsonb) || $4::jsonb,
-      updated_at = now()
-     where id = $1`,
-    [
-      itemId,
-      classified.content_type,
-      classified.summary,
-      JSON.stringify({ classify: classified }),
-    ],
-  );
-}
-
 export type CreateItemResult = {
   item: Item;
   duplicate: boolean;
@@ -280,7 +224,7 @@ export async function createItem(
     `insert into items (
       id, url, canonical_url, title, note, description, image_url,
       content_type, source, status, raw_meta
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10::jsonb)`,
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready',$10::jsonb)`,
     [
       id,
       url,
@@ -295,51 +239,9 @@ export async function createItem(
     ],
   );
 
-  // Classify — never block; mock when no key / on failure
-  try {
-    const classified = await classifyItem({
-      title,
-      description,
-      url: canonical ?? url,
-      note,
-      content_type,
-    });
-    await applyClassify(id, classified);
-  } catch {
-    await sql(
-      `update items set status = 'ready', updated_at = now() where id = $1`,
-      [id],
-    );
-    await sql(
-      `insert into item_categories (item_id, category_id) values ($1, 'cat_uncategorized') on conflict do nothing`,
-      [id],
-    );
-  }
-
   const item = await getItem(id);
   if (!item) throw new Error("failed to load created item");
   return { item, duplicate: false };
-}
-
-export async function retryClassify(id: string): Promise<Item | null> {
-  const item = await getItem(id);
-  if (!item) return null;
-  try {
-    const classified = await classifyItem({
-      title: item.title,
-      description: item.description,
-      url: item.canonical_url ?? item.url,
-      note: item.note,
-      content_type: item.content_type,
-    });
-    await applyClassify(id, classified);
-  } catch {
-    await sql(
-      `update items set status = 'failed', updated_at = now() where id = $1`,
-      [id],
-    );
-  }
-  return getItem(id);
 }
 
 export async function listCategories(): Promise<Category[]> {

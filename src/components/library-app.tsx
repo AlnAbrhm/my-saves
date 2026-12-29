@@ -115,20 +115,6 @@ export function LibraryApp({ viewerName }: { viewerName: string | null }) {
     void load();
   }
 
-  async function onRetryClassify(id: string) {
-    const res = await fetch(`/api/items/${id}?action=retry-classify`, {
-      method: "POST",
-    });
-    if (!res.ok) {
-      setToast("Retry failed");
-      return;
-    }
-    const data = (await res.json()) as { item: Item };
-    setSelected(data.item);
-    setToast("Re-classified");
-    void load();
-  }
-
   const empty = !loading && items.length === 0 && !filters.q && !filters.type && !filters.category;
 
   return (
@@ -293,7 +279,6 @@ export function LibraryApp({ viewerName }: { viewerName: string | null }) {
           item={selected}
           onClose={() => setSelected(null)}
           onDelete={() => void onDelete(selected.id)}
-          onRetry={() => void onRetryClassify(selected.id)}
         />
       ) : null}
     </div>
@@ -366,12 +351,10 @@ function DetailDrawer({
   item,
   onClose,
   onDelete,
-  onRetry,
 }: {
   item: Item;
   onClose: () => void;
   onDelete: () => void;
-  onRetry: () => void;
 }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -463,13 +446,6 @@ function DetailDrawer({
           ) : null}
 
           <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-4">
-            <button
-              type="button"
-              onClick={onRetry}
-              className="rounded-lg border border-line bg-white/70 px-3 py-2 text-sm text-ink transition-opacity hover:opacity-80"
-            >
-              Retry classify
-            </button>
             <button
               type="button"
               onClick={onDelete}
