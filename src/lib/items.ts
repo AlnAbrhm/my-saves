@@ -197,6 +197,11 @@ export async function createItem(
       [canonical],
     );
     if (existing[0]) {
+      // Soft re-enrich if the saved link has no preview image yet
+      if (content_type === "link" && !existing[0].image_url) {
+        const enriched = await enrichLinkPreview(existing[0].id, canonical);
+        if (enriched) return { item: enriched, duplicate: true };
+      }
       const items = await attachRelations(existing);
       return { item: items[0]!, duplicate: true };
     }
@@ -209,7 +214,8 @@ export async function createItem(
     rawMeta = { og: meta };
     title = title || meta.title;
     description = description || meta.description;
-    image_url = image_url || meta.image_url;
+    // Prefer OG image; apple-touch / icon only as last-resort card visual
+    image_url = image_url || meta.image_url || meta.favicon_url;
   }
 
   if (content_type === "image" && !title) {
@@ -242,6 +248,36 @@ export async function createItem(
   const item = await getItem(id);
   if (!item) throw new Error("failed to load created item");
   return { item, duplicate: false };
+}
+
+async function enrichLinkPreview(
+  id: string,
+  pageUrl: string,
+): Promise<Item | null> {
+  const meta = await fetchPageMeta(pageUrl);
+  const image = meta.image_url || meta.favicon_url;
+  if (!image && !meta.title && !meta.description) return null;
+  await sql(
+    `update items set
+      title = coalesce(nullif(title, ''), $2),
+      description = coalesce(nullif(description, ''), $3),
+      image_url = coalesce(image_url, $4),
+      raw_meta = coalesce(raw_meta, '{}'::jsonb) || $5::jsonb,
+      updated_at = now()
+     where id = $1`,
+    [id, meta.title, meta.description, image, JSON.stringify({ og: meta })],
+  );
+  return getItem(id);
+}
+
+/** Re-fetch OG/title/image for an existing link item. */
+export async function refreshItemPreview(id: string): Promise<Item | null> {
+  const item = await getItem(id);
+  if (!item) return null;
+  const pageUrl = item.canonical_url || item.url;
+  if (!pageUrl || item.content_type === "note") return item;
+  const enriched = await enrichLinkPreview(id, pageUrl);
+  return enriched ?? item;
 }
 
 export async function listCategories(): Promise<Category[]> {

@@ -15,7 +15,7 @@ Cursor-hosted **private** app only (never public or team). No multi-user, sharin
 
 - Library with paste-URL save, search, type/category filters, masonry cards, detail drawer
 - Items API: create / list / get / delete; dedupe by `canonical_url`
-- OG metadata fetch for link previews (title / description / image). No auto-categorize / LLM classify for now.
+- OG metadata fetch for link previews (title / description / image) shown on masonry cards. Favicon fallback when no `og:image`. No auto-categorize / LLM classify.
 - Extension: options (API base + key), toolbar page save, context-menu image & selection
 
 **Deferred:** Spaces (saved filters) — polish pass; PDF save — Phase 2.

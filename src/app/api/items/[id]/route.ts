@@ -4,7 +4,7 @@ import {
   requireViewer,
   withCors,
 } from "@/lib/api";
-import { deleteItem, getItem } from "@/lib/items";
+import { deleteItem, getItem, refreshItemPreview } from "@/lib/items";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -30,4 +30,18 @@ export async function DELETE(request: Request, ctx: Ctx) {
   const ok = await deleteItem(id);
   if (!ok) return withCors(request, json({ error: "not_found" }, 404));
   return withCors(request, new Response(null, { status: 204 }));
+}
+
+export async function POST(request: Request, ctx: Ctx) {
+  const identity = await requireViewer(request);
+  if (identity instanceof Response) return withCors(request, identity);
+
+  const { id } = await ctx.params;
+  const { searchParams } = new URL(request.url);
+  if (searchParams.get("action") !== "refresh-preview") {
+    return withCors(request, json({ error: "unknown_action" }, 400));
+  }
+  const item = await refreshItemPreview(id);
+  if (!item) return withCors(request, json({ error: "not_found" }, 404));
+  return withCors(request, json({ item }));
 }
