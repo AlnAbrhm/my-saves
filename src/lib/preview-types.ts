@@ -20,6 +20,8 @@ export type PreviewData = {
     thumbnail_url?: string | null;
   } | null;
   site_name?: string | null;
+  /** Small site icon for compact fallback cards — never stretched as hero media. */
+  favicon_url?: string | null;
   /** Why we fell back to OG when kind is og (debug / report). */
   fallback_reason?: string | null;
 };

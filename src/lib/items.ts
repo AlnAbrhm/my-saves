@@ -266,24 +266,44 @@ export async function createItem(
 async function applyLinkEnrichment(
   id: string,
   pageUrl: string,
+  opts: { overwrite?: boolean } = {},
 ): Promise<Item | null> {
   const enriched = await enrichLinkContents(pageUrl);
-  await sql(
-    `update items set
-      title = coalesce(nullif(title, ''), $2),
-      description = coalesce(nullif(description, ''), $3),
-      image_url = coalesce($4, image_url),
-      preview_data = $5::jsonb,
-      updated_at = now()
-     where id = $1`,
-    [
-      id,
-      enriched.title,
-      enriched.description,
-      enriched.image_url,
-      JSON.stringify(enriched.preview),
-    ],
-  );
+  if (opts.overwrite) {
+    await sql(
+      `update items set
+        title = $2,
+        description = $3,
+        image_url = $4,
+        preview_data = $5::jsonb,
+        updated_at = now()
+       where id = $1`,
+      [
+        id,
+        enriched.title,
+        enriched.description,
+        enriched.image_url,
+        JSON.stringify(enriched.preview),
+      ],
+    );
+  } else {
+    await sql(
+      `update items set
+        title = coalesce(nullif(title, ''), $2),
+        description = coalesce(nullif(description, ''), $3),
+        image_url = coalesce($4, image_url),
+        preview_data = $5::jsonb,
+        updated_at = now()
+       where id = $1`,
+      [
+        id,
+        enriched.title,
+        enriched.description,
+        enriched.image_url,
+        JSON.stringify(enriched.preview),
+      ],
+    );
+  }
   return getItem(id);
 }
 
@@ -293,6 +313,6 @@ export async function refreshItemPreview(id: string): Promise<Item | null> {
   if (!item) return null;
   const pageUrl = item.canonical_url || item.url;
   if (!pageUrl || item.content_type === "note") return item;
-  const enriched = await applyLinkEnrichment(id, pageUrl);
+  const enriched = await applyLinkEnrichment(id, pageUrl, { overwrite: true });
   return enriched ?? item;
 }

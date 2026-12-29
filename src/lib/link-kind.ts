@@ -66,6 +66,76 @@ export function detectLinkKind(raw: string): DetectedLink {
   return { kind: "article" };
 }
 
+/**
+ * Human title when the page blocks enrichment (login wall / 403).
+ * Never returns the raw URL.
+ */
+export function readableFallbackTitle(raw: string): string {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./, "").toLowerCase();
+    const path = u.pathname;
+
+    if (host === "instagram.com" || host.endsWith(".instagram.com")) {
+      if (path.includes("/reel/")) return "Instagram reel";
+      if (path.includes("/p/") || path.includes("/tv/")) return "Instagram post";
+      return "Instagram";
+    }
+
+    if (host === "reddit.com" || host.endsWith(".reddit.com")) {
+      const m = path.match(
+        /\/r\/([^/]+)\/comments\/[^/]+\/([^/]+)/i,
+      );
+      if (m) {
+        const sub = m[1];
+        const words = m[2]
+          .replace(/_/g, " ")
+          .split(/-+/)
+          .filter((w) => w.length > 1)
+          .slice(0, 10)
+          .join(" ");
+        return words ? `r/${sub}: ${words}` : `r/${sub} post`;
+      }
+      const sub = path.match(/\/r\/([^/]+)/i);
+      if (sub) return `r/${sub[1]} post`;
+      return "Reddit post";
+    }
+
+    if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
+      const handle = path.match(/@([^/]+)/)?.[1];
+      return handle ? `TikTok · @${handle}` : "TikTok video";
+    }
+
+    if (host === "x.com" || host === "twitter.com" || host.endsWith(".twitter.com")) {
+      const handle = path.match(/^\/([^/]+)\//)?.[1];
+      if (handle && handle !== "i" && handle !== "intent") {
+        return `Post by @${handle}`;
+      }
+      return "X post";
+    }
+
+    return host || "Link";
+  } catch {
+    return "Link";
+  }
+}
+
+/** Favicon / apple-touch / site icon — never use as card hero media. */
+export function isIconMediaUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    const path = u.pathname.toLowerCase();
+    if (path.endsWith("favicon.ico")) return true;
+    if (/\/favicon(\b|[-_.])/i.test(path)) return true;
+    if (/apple-touch-icon/i.test(path)) return true;
+    if (/\/arc\/arc\.png$/i.test(path)) return true; // paulgraham shortcut icon
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const PLAYER_ORIGIN: Record<string, string> = {
   youtube: "https://www.youtube-nocookie.com",
   vimeo: "https://player.vimeo.com",

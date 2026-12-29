@@ -138,12 +138,11 @@ export async function safeFetch(
       const reader = res.body?.getReader();
       if (!reader) {
         const ab = Buffer.from(await res.arrayBuffer());
-        if (ab.length > maxBytes) throw new Error("body_too_large");
         return {
           url: current,
           status: res.status,
           headers: res.headers,
-          body: ab,
+          body: ab.length > maxBytes ? ab.subarray(0, maxBytes) : ab,
           contentType,
         };
       }
@@ -155,8 +154,11 @@ export async function safeFetch(
         if (done) break;
         total += value.byteLength;
         if (total > maxBytes) {
+          // Keep the prefix (OG tags live in <head>) instead of failing the whole fetch.
+          // shortcut: truncates mid-chunk; bump maxBytes if a caller needs the full body.
+          chunks.push(Buffer.from(value.subarray(0, Math.max(0, maxBytes - (total - value.byteLength)))));
           reader.cancel().catch(() => undefined);
-          throw new Error("body_too_large");
+          break;
         }
         chunks.push(Buffer.from(value));
       }

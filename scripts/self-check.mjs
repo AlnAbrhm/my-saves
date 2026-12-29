@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { detectLinkKind, allowlistedPlayerSrc } from "../src/lib/link-kind.ts";
+import {
+  detectLinkKind,
+  allowlistedPlayerSrc,
+  readableFallbackTitle,
+  isIconMediaUrl,
+} from "../src/lib/link-kind.ts";
 import { isBlockedIp, assertPublicHttpUrl } from "../src/lib/ssrf.ts";
+import { stripLeadTitleAndDate } from "../src/lib/extract-text.ts";
 
 // --- URL type detection ---
 assert.equal(detectLinkKind("https://www.youtube.com/watch?v=dQw4w9WgXcQ").kind, "youtube");
@@ -21,6 +27,32 @@ assert.ok(allowlistedPlayerSrc("youtube", "dQw4w9WgXcQ")?.includes("youtube-noco
 assert.equal(allowlistedPlayerSrc("youtube", "bad id"), null);
 assert.ok(allowlistedPlayerSrc("vimeo", "123")?.includes("player.vimeo.com/video/123"));
 assert.equal(allowlistedPlayerSrc("vimeo", "abc"), null);
+assert.ok(allowlistedPlayerSrc("tiktok", "7123456789012345678")?.includes("/embed/v2/"));
+
+assert.equal(
+  readableFallbackTitle("https://www.instagram.com/p/CsK8y0oP9xq/"),
+  "Instagram post",
+);
+assert.equal(
+  readableFallbackTitle(
+    "https://www.reddit.com/r/explainlikeimfive/comments/1h8xv9q/eli5_how_do_airplanes_fly/",
+  ),
+  "r/explainlikeimfive: eli5 how do airplanes fly",
+);
+assert.equal(
+  readableFallbackTitle("https://www.tiktok.com/@scout2015/video/6718339390084304133"),
+  "TikTok · @scout2015",
+);
+assert.equal(isIconMediaUrl("https://www.reddit.com/favicon.ico"), true);
+assert.equal(isIconMediaUrl("http://ycombinator.com/arc/arc.png"), true);
+assert.equal(isIconMediaUrl("https://i.ytimg.com/vi/x/hqdefault.jpg"), false);
+assert.match(
+  stripLeadTitleAndDate(
+    "July 2023\n\nIf you collected lists of techniques",
+    "How to Do Great Work",
+  ),
+  /^If you collected/,
+);
 
 // --- SSRF address blocking ---
 assert.equal(isBlockedIp("127.0.0.1"), true);

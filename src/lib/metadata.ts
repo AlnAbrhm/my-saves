@@ -10,6 +10,9 @@ export type PageMeta = {
 
 function decodeEntities(s: string): string {
   return s
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&ndash;/gi, "–")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
@@ -83,7 +86,8 @@ export async function fetchPageMeta(url: string): Promise<PageMeta> {
     favicon_url: faviconFallback(url),
   };
   try {
-    const res = await safeFetch(url, { maxBytes: 300_000 });
+    // Large marketing pages (GitHub, Vercel) exceed 300KB; head/OG still fit in a 1MB prefix.
+    const res = await safeFetch(url, { maxBytes: 1_000_000 });
     if (res.status < 200 || res.status >= 300) return empty;
     const ctype = res.contentType;
     const looksHtml =

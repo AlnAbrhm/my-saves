@@ -7,7 +7,11 @@ import {
   useId,
   useState,
 } from "react";
-import { allowlistedPlayerSrc } from "@/lib/link-kind";
+import {
+  allowlistedPlayerSrc,
+  isIconMediaUrl,
+  readableFallbackTitle,
+} from "@/lib/link-kind";
 import type { PreviewData } from "@/lib/preview-types";
 import type { ContentType, Item } from "@/lib/types";
 
@@ -272,6 +276,29 @@ function hostOf(url: string | null): string | null {
   }
 }
 
+function cardTitle(item: Item, preview: PreviewData | null): string {
+  if (item.title?.trim()) return item.title.trim();
+  if (preview?.excerpt?.trim()) return preview.excerpt.trim().slice(0, 160);
+  const pageUrl = item.canonical_url || item.url;
+  if (pageUrl) return readableFallbackTitle(pageUrl);
+  return "Untitled";
+}
+
+function heroMediaUrl(
+  item: Item,
+  preview: PreviewData | null,
+): string | null {
+  const candidates = [
+    preview?.embed?.thumbnail_url,
+    preview?.media_url,
+    item.image_url,
+  ];
+  for (const c of candidates) {
+    if (c && !isIconMediaUrl(c)) return c;
+  }
+  return null;
+}
+
 function MediaImg({
   src,
   className,
@@ -282,7 +309,7 @@ function MediaImg({
   alt?: string;
 }) {
   const [ok, setOk] = useState(true);
-  if (!ok) return null;
+  if (!ok || isIconMediaUrl(src)) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -296,31 +323,77 @@ function MediaImg({
   );
 }
 
+function FaviconImg({ src }: { src: string }) {
+  const [ok, setOk] = useState(true);
+  if (!ok) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      width={16}
+      height={16}
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      className="h-4 w-4 shrink-0 object-contain"
+      onError={() => setOk(false)}
+    />
+  );
+}
+
+/** Blocked / no-hero link: small favicon, site, readable title. */
+function CompactLinkCard({
+  item,
+  preview,
+  host,
+}: {
+  item: Item;
+  preview: PreviewData | null;
+  host: string | null;
+}) {
+  const favicon = preview?.favicon_url || null;
+  const site = preview?.site_name || host || "Link";
+  return (
+    <article className="rounded-xl bg-white/75 px-3.5 py-3.5">
+      <div className="flex items-center gap-2">
+        {favicon ? <FaviconImg src={favicon} /> : null}
+        <p className="truncate text-xs text-ink-muted">{site}</p>
+      </div>
+      <h2 className="mt-2 text-sm font-medium leading-snug text-ink line-clamp-3">
+        {cardTitle(item, preview)}
+      </h2>
+    </article>
+  );
+}
+
 function ClickToPlay({
   item,
   preview,
-  tall,
 }: {
   item: Item;
   preview: PreviewData;
-  tall?: boolean;
 }) {
   const [playing, setPlaying] = useState(false);
   const embed = preview.embed;
   const src =
     embed && allowlistedPlayerSrc(embed.provider, embed.id);
-  const thumb =
-    embed?.thumbnail_url || preview.media_url || item.image_url || null;
+  const thumb = heroMediaUrl(item, preview);
+  const portrait = embed?.provider === "tiktok";
 
   if (!src) {
     return thumb ? (
-      <MediaImg src={thumb} className="aspect-video w-full object-cover" />
+      <MediaImg
+        src={thumb}
+        className={`${portrait ? "aspect-[9/14]" : "aspect-video"} w-full object-cover`}
+      />
     ) : null;
   }
 
   if (playing) {
     return (
-      <div className={`bg-ink ${tall ? "aspect-video" : "aspect-video"} w-full`}>
+      <div
+        className={`bg-ink ${portrait ? "aspect-[9/14]" : "aspect-video"} w-full`}
+      >
         <iframe
           title={item.title ?? "Video"}
           src={src}
@@ -333,10 +406,17 @@ function ClickToPlay({
   }
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden bg-ink/90">
+    <div
+      className={`relative ${portrait ? "aspect-[9/14]" : "aspect-video"} w-full overflow-hidden bg-ink/90`}
+    >
       {thumb ? (
-        <MediaImg src={thumb} className="h-full w-full object-cover opacity-90" />
-      ) : null}
+        <MediaImg
+          src={thumb}
+          className="h-full w-full object-cover opacity-90"
+        />
+      ) : (
+        <div className="absolute inset-0 bg-gradient-to-br from-ink via-ink/95 to-accent/40" />
+      )}
       <span className="absolute inset-0 flex items-center justify-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-ink shadow-md transition-transform duration-150 ease-[var(--ease-out)] group-hover:scale-105">
           <span className="ml-0.5 border-y-[7px] border-l-[12px] border-y-transparent border-l-ink" />
@@ -358,6 +438,7 @@ function ClickToPlay({
 function ItemCard({ item }: { item: Item }) {
   const preview = previewOf(item);
   const host = hostOf(item.canonical_url || item.url);
+  const hero = heroMediaUrl(item, preview);
 
   if (item.content_type === "note") {
     return (
@@ -375,7 +456,7 @@ function ItemCard({ item }: { item: Item }) {
         <ClickToPlay item={item} preview={preview} />
         <div className="space-y-1 px-3 py-3">
           <h2 className="line-clamp-2 text-sm font-medium text-ink">
-            {item.title ?? preview.excerpt ?? "Video"}
+            {cardTitle(item, preview)}
           </h2>
           {preview.author ? (
             <p className="text-xs text-ink-muted">{preview.author}</p>
@@ -388,9 +469,9 @@ function ItemCard({ item }: { item: Item }) {
   if (preview?.kind === "social") {
     return (
       <article className="overflow-hidden rounded-xl bg-white/80">
-        {preview.media_url ? (
+        {hero ? (
           <MediaImg
-            src={preview.media_url}
+            src={hero}
             className="aspect-[16/10] w-full object-cover"
           />
         ) : null}
@@ -413,17 +494,30 @@ function ItemCard({ item }: { item: Item }) {
   }
 
   if (preview?.kind === "article") {
+    // No real image → text-only (never stretch a favicon)
+    if (!hero) {
+      return (
+        <article className="rounded-xl bg-white/70 px-3.5 py-3.5">
+          <h2 className="text-sm font-medium leading-snug text-ink line-clamp-3">
+            {cardTitle(item, preview)}
+          </h2>
+          {preview.excerpt ? (
+            <p className="mt-2 line-clamp-5 text-xs leading-relaxed text-ink-muted">
+              {preview.excerpt}
+            </p>
+          ) : null}
+          {host ? (
+            <p className="mt-2 text-xs text-ink-muted/80">{host}</p>
+          ) : null}
+        </article>
+      );
+    }
     return (
       <article className="overflow-hidden rounded-xl bg-white/70">
-        {preview.media_url ? (
-          <MediaImg
-            src={preview.media_url}
-            className="aspect-[16/10] w-full object-cover"
-          />
-        ) : null}
+        <MediaImg src={hero} className="aspect-[16/10] w-full object-cover" />
         <div className="space-y-2 px-3 py-3">
           <h2 className="line-clamp-2 text-sm font-medium text-ink">
-            {item.title ?? "Article"}
+            {cardTitle(item, preview)}
           </h2>
           {preview.excerpt ? (
             <p className="line-clamp-4 text-xs leading-relaxed text-ink-muted">
@@ -463,43 +557,39 @@ function ItemCard({ item }: { item: Item }) {
             />
           </div>
         ) : (
-          <MediaImg src={media} className="h-auto w-full object-cover" alt={item.title ?? ""} />
+          <MediaImg
+            src={media}
+            className="h-auto w-full object-cover"
+            alt={item.title ?? ""}
+          />
         )}
-        {item.title ? (
+        {item.title && item.title !== "Image" ? (
           <p className="px-3 py-2 text-sm text-ink-muted">{item.title}</p>
         ) : null}
       </article>
     );
   }
 
-  // OG fallback
-  return (
-    <article className="overflow-hidden rounded-xl bg-white/70">
-      {item.image_url ? (
-        <MediaImg
-          src={item.image_url}
-          className="aspect-[16/10] w-full object-cover"
-        />
-      ) : (
-        <div className="flex aspect-[16/10] flex-col items-center justify-center gap-1 bg-accent-soft/50 px-3 text-center">
-          <span className="text-xs font-medium uppercase tracking-wide text-ink-muted/80">
-            Link
-          </span>
-          {host ? (
-            <span className="truncate text-sm text-ink-muted">{host}</span>
+  // OG / blocked / legacy: real image OR compact favicon card
+  if (hero) {
+    return (
+      <article className="overflow-hidden rounded-xl bg-white/70">
+        <MediaImg src={hero} className="aspect-[16/10] w-full object-cover" />
+        <div className="space-y-1 px-3 py-3">
+          <h2 className="line-clamp-2 text-sm font-medium leading-snug text-ink">
+            {cardTitle(item, preview)}
+          </h2>
+          {item.description ? (
+            <p className="line-clamp-2 text-xs text-ink-muted">
+              {item.description}
+            </p>
           ) : null}
         </div>
-      )}
-      <div className="space-y-1 px-3 py-3">
-        <h2 className="line-clamp-2 text-sm font-medium text-ink">
-          {item.title ?? item.url ?? "Untitled"}
-        </h2>
-        {item.description ? (
-          <p className="line-clamp-2 text-xs text-ink-muted">{item.description}</p>
-        ) : null}
-      </div>
-    </article>
-  );
+      </article>
+    );
+  }
+
+  return <CompactLinkCard item={item} preview={preview} host={host} />;
 }
 
 function DetailDrawer({
@@ -568,7 +658,7 @@ function DetailDrawer({
         </div>
 
         {preview?.kind === "video" && preview.embed ? (
-          <ClickToPlay item={item} preview={preview} tall />
+          <ClickToPlay item={item} preview={preview} />
         ) : preview?.kind === "media" && preview.media_url ? (
           preview.media_type === "video" ? (
             <video src={preview.media_url} controls className="w-full" />
@@ -579,19 +669,19 @@ function DetailDrawer({
           ) : (
             <MediaImg
               src={preview.media_url}
-              className="max-h-80 w-full object-cover"
+              className="max-h-80 w-full object-contain bg-white/40"
             />
           )
-        ) : item.image_url || preview?.media_url ? (
+        ) : heroMediaUrl(item, preview) ? (
           <MediaImg
-            src={(preview?.media_url || item.image_url)!}
+            src={heroMediaUrl(item, preview)!}
             className="max-h-72 w-full object-cover"
           />
         ) : null}
 
         <div className="flex flex-1 flex-col gap-4 px-4 py-5">
           <h2 className="font-[family-name:var(--font-display)] text-2xl font-medium tracking-tight text-ink">
-            {item.title ?? "Untitled"}
+            {cardTitle(item, preview)}
           </h2>
           {preview?.author ? (
             <p className="text-sm text-accent">{preview.author}</p>

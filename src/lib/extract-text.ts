@@ -9,16 +9,39 @@ export function htmlToPlainText(html: string): string {
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&ndash;/gi, "–")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) =>
+      String.fromCharCode(parseInt(h, 16)),
+    )
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
+}
+
+const MONTH =
+  /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/i;
+
+/** Drop a leading title / date line so the excerpt doesn't repeat the card title. */
+export function stripLeadTitleAndDate(
+  text: string,
+  title: string | null,
+): string {
+  let t = text.trim();
+  if (title) {
+    const esc = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp(`^${esc}\\s*`, "i"), "").trim();
+  }
+  // bare "July 2023" (or similar) before the body
+  t = t.replace(new RegExp(MONTH.source + "\\s*", "i"), "").trim();
+  return t;
 }
 
 function looksLikeLoginWall(text: string, title: string | null): boolean {
@@ -75,7 +98,9 @@ export function extractArticleText(
   if (text.length < 80) return null;
   if (looksLikeLoginWall(text.slice(0, 500), title)) return null;
 
-  text = text.slice(0, 20_000);
-  const excerpt = text.slice(0, 280).replace(/\s+\S*$/, "") + (text.length > 280 ? "…" : "");
+  text = stripLeadTitleAndDate(text, title).slice(0, 20_000);
+  if (text.length < 40) return null;
+  const excerpt =
+    text.slice(0, 280).replace(/\s+\S*$/, "") + (text.length > 280 ? "…" : "");
   return { text, excerpt };
 }

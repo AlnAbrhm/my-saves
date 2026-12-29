@@ -1,9 +1,12 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { headers } from "next/headers";
 import { LibraryApp } from "@/components/library-app";
 import { getIdentity } from "../../cursor/identity";
 
 async function LibraryShell() {
+  // Request-time identity (devViewer uses Date.now) — stay off the prerender path.
+  await connection();
   const identity = await getIdentity(await headers());
   const viewerName =
     identity.verified && identity.kind === "person" && identity.name
