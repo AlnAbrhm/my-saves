@@ -169,7 +169,8 @@ export function allowlistedPlayerSrc(
   }
   if (provider === "tiktok") {
     if (!/^\d+$/.test(id)) return null;
-    return `${PLAYER_ORIGIN.tiktok}/embed/v2/${id}`;
+    // Same host path TikTok's own oEmbed html uses (not /embed/v2).
+    return `${PLAYER_ORIGIN.tiktok}/player/v1/${id}`;
   }
   if (provider === "reddit") {
     // id = "subreddit/postId"

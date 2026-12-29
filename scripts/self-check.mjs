@@ -33,7 +33,10 @@ assert.ok(allowlistedPlayerSrc("youtube", "dQw4w9WgXcQ")?.includes("youtube-noco
 assert.equal(allowlistedPlayerSrc("youtube", "bad id"), null);
 assert.ok(allowlistedPlayerSrc("vimeo", "123")?.includes("player.vimeo.com/video/123"));
 assert.equal(allowlistedPlayerSrc("vimeo", "abc"), null);
-assert.ok(allowlistedPlayerSrc("tiktok", "7123456789012345678")?.includes("/embed/v2/"));
+assert.equal(
+  allowlistedPlayerSrc("tiktok", "7123456789012345678"),
+  "https://www.tiktok.com/player/v1/7123456789012345678",
+);
 assert.equal(
   allowlistedPlayerSrc("reddit", "IAmA/2wwdgo"),
   "https://embed.reddit.com/r/IAmA/comments/2wwdgo/",

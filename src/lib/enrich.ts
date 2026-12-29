@@ -35,7 +35,12 @@ async function oembedJson(
       maxBytes: 200_000,
     });
     if (res.status < 200 || res.status >= 300) return null;
-    return JSON.parse(res.body.toString("utf8")) as Record<string, unknown>;
+    const ctype = res.contentType.toLowerCase();
+    const text = res.body.toString("utf8").trim();
+    // TikTok sometimes answers 200 text/html (challenge / app shell) instead of JSON.
+    if (ctype.includes("text/html") || text.startsWith("<")) return null;
+    if (!ctype.includes("json") && !text.startsWith("{")) return null;
+    return JSON.parse(text) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -201,8 +206,9 @@ async function enrichTikTok(
   id?: string,
 ): Promise<PreviewData | null> {
   const handle = tiktokHandle(url);
+  // Official oEmbed endpoint; encodeURIComponent on the page URL only (once).
   const oe = await oembedJson(
-    `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`,
+    `https://www.tiktok.com/oembed?format=json&url=${encodeURIComponent(url)}`,
   );
   const videoId =
     id ||
