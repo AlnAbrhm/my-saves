@@ -1,4 +1,4 @@
-import type { LinkKind } from "./preview-types";
+import type { LinkKind, PreviewEmbedProvider } from "./preview-types";
 
 const IMAGE_EXT = /\.(avif|bmp|gif|jpe?g|png|webp|svg)(\?|#|$)/i;
 const VIDEO_EXT = /\.(mp4|webm|ogg|mov|m4v)(\?|#|$)/i;
@@ -53,14 +53,22 @@ export function detectLinkKind(raw: string): DetectedLink {
     return { kind: "x" };
   }
   if (host === "reddit.com" || host.endsWith(".reddit.com")) {
-    return { kind: "reddit" };
+    // id = "subreddit/postId" for allowlisted embed.reddit.com
+    const m = path.match(/\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)/i);
+    return m
+      ? { kind: "reddit", id: `${m[1]}/${m[2]}` }
+      : { kind: "reddit" };
   }
   if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
     const m = path.match(/\/video\/(\d+)/);
     return m ? { kind: "tiktok", id: m[1] } : { kind: "tiktok" };
   }
   if (host === "instagram.com" || host.endsWith(".instagram.com")) {
-    return { kind: "instagram" };
+    // id = "p/SHORTCODE" | "reel/SHORTCODE" | "tv/SHORTCODE"
+    const m = path.match(/\/(p|reel|tv)\/([A-Za-z0-9_-]+)/);
+    return m
+      ? { kind: "instagram", id: `${m[1]}/${m[2]}` }
+      : { kind: "instagram" };
   }
 
   return { kind: "article" };
@@ -136,19 +144,23 @@ export function isIconMediaUrl(url: string | null | undefined): boolean {
   }
 }
 
-const PLAYER_ORIGIN: Record<string, string> = {
+const PLAYER_ORIGIN = {
   youtube: "https://www.youtube-nocookie.com",
   vimeo: "https://player.vimeo.com",
   tiktok: "https://www.tiktok.com",
-};
+  reddit: "https://embed.reddit.com",
+  instagram: "https://www.instagram.com",
+} as const;
 
-/** Build an allowlisted iframe src — never from oEmbed HTML. */
+/** Build an allowlisted iframe src from a parsed id — never from a raw page URL or oEmbed HTML. */
 export function allowlistedPlayerSrc(
-  provider: "youtube" | "vimeo" | "tiktok",
+  provider: PreviewEmbedProvider,
   id: string,
 ): string | null {
-  if (!id || /[^a-zA-Z0-9_-]/.test(id)) return null;
+  if (!id) return null;
+
   if (provider === "youtube") {
+    if (/[^a-zA-Z0-9_-]/.test(id)) return null;
     return `${PLAYER_ORIGIN.youtube}/embed/${encodeURIComponent(id)}?rel=0`;
   }
   if (provider === "vimeo") {
@@ -159,5 +171,39 @@ export function allowlistedPlayerSrc(
     if (!/^\d+$/.test(id)) return null;
     return `${PLAYER_ORIGIN.tiktok}/embed/v2/${id}`;
   }
+  if (provider === "reddit") {
+    // id = "subreddit/postId"
+    const [sub, postId] = id.split("/");
+    if (
+      !sub ||
+      !postId ||
+      !/^[A-Za-z0-9_]+$/.test(sub) ||
+      !/^[a-z0-9]+$/i.test(postId) ||
+      id.split("/").length !== 2
+    ) {
+      return null;
+    }
+    return `${PLAYER_ORIGIN.reddit}/r/${encodeURIComponent(sub)}/comments/${encodeURIComponent(postId)}/`;
+  }
+  if (provider === "instagram") {
+    // id = "p/SHORTCODE" | "reel/SHORTCODE" | "tv/SHORTCODE"
+    const [kind, code] = id.split("/");
+    if (
+      !kind ||
+      !code ||
+      !["p", "reel", "tv"].includes(kind) ||
+      !/^[A-Za-z0-9_-]+$/.test(code) ||
+      id.split("/").length !== 2
+    ) {
+      return null;
+    }
+    return `${PLAYER_ORIGIN.instagram}/${kind}/${encodeURIComponent(code)}/embed/`;
+  }
   return null;
+}
+
+export function isSocialEmbedProvider(
+  provider: PreviewEmbedProvider | undefined,
+): provider is "reddit" | "instagram" {
+  return provider === "reddit" || provider === "instagram";
 }

@@ -5,15 +5,20 @@ import {
   useDeferredValue,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import {
   allowlistedPlayerSrc,
   isIconMediaUrl,
+  isSocialEmbedProvider,
   readableFallbackTitle,
 } from "@/lib/link-kind";
 import type { PreviewData } from "@/lib/preview-types";
 import type { ContentType, Item } from "@/lib/types";
+
+const SOCIAL_EMBED_SANDBOX =
+  "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms";
 
 type Filters = {
   q: string;
@@ -366,6 +371,91 @@ function CompactLinkCard({
   );
 }
 
+/** Reddit / Instagram allowlisted post embed — load on click or when in view. */
+function ClickToEmbed({
+  item,
+  preview,
+  eager = false,
+}: {
+  item: Item;
+  preview: PreviewData;
+  /** Drawer: load when scrolled into view without an extra click. */
+  eager?: boolean;
+}) {
+  const embed = preview.embed;
+  const src =
+    embed && isSocialEmbedProvider(embed.provider)
+      ? allowlistedPlayerSrc(embed.provider, embed.id)
+      : null;
+  const [loaded, setLoaded] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const host = hostOf(item.canonical_url || item.url);
+  const tall = embed?.provider === "instagram";
+
+  useEffect(() => {
+    if (!eager || loaded || !src || !rootRef.current) return;
+    const node = rootRef.current;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setLoaded(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "80px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [eager, loaded, src]);
+
+  if (!src) return null;
+
+  if (loaded) {
+    return (
+      <div
+        className={`w-full overflow-hidden bg-white ${tall ? "min-h-[480px]" : "min-h-[320px]"}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <iframe
+          title={cardTitle(item, preview)}
+          src={src}
+          className={`w-full border-0 ${tall ? "h-[540px]" : "h-[420px]"}`}
+          sandbox={SOCIAL_EMBED_SANDBOX}
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="px-3.5 pt-3.5">
+      <div className="flex items-center gap-2">
+        {preview.favicon_url ? (
+          <FaviconImg src={preview.favicon_url} />
+        ) : null}
+        <p className="truncate text-xs text-ink-muted">
+          {preview.site_name || host}
+        </p>
+      </div>
+      <h2 className="mt-2 text-sm font-medium leading-snug text-ink line-clamp-3">
+        {cardTitle(item, preview)}
+      </h2>
+      <button
+        type="button"
+        className="mt-3 w-full rounded-lg border border-line bg-white/80 px-3 py-2 text-sm font-medium text-ink transition-opacity duration-150 ease-[var(--ease-out)] hover:opacity-80"
+        onClick={(e) => {
+          e.stopPropagation();
+          setLoaded(true);
+        }}
+      >
+        Show post
+      </button>
+    </div>
+  );
+}
+
 function ClickToPlay({
   item,
   preview,
@@ -462,6 +552,18 @@ function ItemCard({ item }: { item: Item }) {
             <p className="text-xs text-ink-muted">{preview.author}</p>
           ) : null}
         </div>
+      </article>
+    );
+  }
+
+  if (
+    preview?.embed &&
+    isSocialEmbedProvider(preview.embed.provider) &&
+    allowlistedPlayerSrc(preview.embed.provider, preview.embed.id)
+  ) {
+    return (
+      <article className="overflow-hidden rounded-xl bg-white/80 pb-3.5">
+        <ClickToEmbed item={item} preview={preview} />
       </article>
     );
   }
@@ -659,6 +761,12 @@ function DetailDrawer({
 
         {preview?.kind === "video" && preview.embed ? (
           <ClickToPlay item={item} preview={preview} />
+        ) : preview?.embed &&
+          isSocialEmbedProvider(preview.embed.provider) &&
+          allowlistedPlayerSrc(preview.embed.provider, preview.embed.id) ? (
+          <div className="border-b border-line pb-2">
+            <ClickToEmbed item={item} preview={preview} eager />
+          </div>
         ) : preview?.kind === "media" && preview.media_url ? (
           preview.media_type === "video" ? (
             <video src={preview.media_url} controls className="w-full" />

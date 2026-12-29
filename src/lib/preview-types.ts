@@ -1,6 +1,11 @@
 export type PreviewKind = "video" | "social" | "article" | "media" | "og";
 
-export type PreviewEmbedProvider = "youtube" | "vimeo" | "tiktok";
+export type PreviewEmbedProvider =
+  | "youtube"
+  | "vimeo"
+  | "tiktok"
+  | "reddit"
+  | "instagram";
 
 export type PreviewData = {
   kind: PreviewKind;
@@ -13,7 +18,10 @@ export type PreviewData = {
   /** Direct or social media URL (image/video/audio file or CDN). */
   media_url?: string | null;
   media_type?: "image" | "video" | "audio" | null;
-  /** Allowlisted player — never store third-party HTML. */
+  /**
+   * Allowlisted player/post embed — never store third-party HTML.
+   * reddit id: `subreddit/postId`; instagram id: `p/shortcode` or `reel/shortcode`.
+   */
   embed?: {
     provider: PreviewEmbedProvider;
     id: string;

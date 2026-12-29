@@ -16,9 +16,15 @@ assert.equal(detectLinkKind("https://www.youtube.com/shorts/abc123XYZ00").kind, 
 assert.equal(detectLinkKind("https://vimeo.com/123456789").kind, "vimeo");
 assert.equal(detectLinkKind("https://x.com/user/status/1").kind, "x");
 assert.equal(detectLinkKind("https://twitter.com/user/status/1").kind, "x");
-assert.equal(detectLinkKind("https://www.reddit.com/r/test/comments/abc/title/").kind, "reddit");
+assert.equal(detectLinkKind("https://www.reddit.com/r/test/comments/abc123/title/").kind, "reddit");
+assert.equal(
+  detectLinkKind("https://www.reddit.com/r/test/comments/abc123/title/").id,
+  "test/abc123",
+);
 assert.equal(detectLinkKind("https://www.tiktok.com/@u/video/7123456789012345678").kind, "tiktok");
-assert.equal(detectLinkKind("https://www.instagram.com/p/AbCdEf/").kind, "instagram");
+assert.equal(detectLinkKind("https://www.instagram.com/p/AbCdEf12/").kind, "instagram");
+assert.equal(detectLinkKind("https://www.instagram.com/p/AbCdEf12/").id, "p/AbCdEf12");
+assert.equal(detectLinkKind("https://www.instagram.com/reel/XyZ_99/").id, "reel/XyZ_99");
 assert.equal(detectLinkKind("https://cdn.example.com/pic.jpg").kind, "direct_image");
 assert.equal(detectLinkKind("https://cdn.example.com/clip.mp4").kind, "direct_video");
 assert.equal(detectLinkKind("https://example.com/blog/post").kind, "article");
@@ -28,6 +34,21 @@ assert.equal(allowlistedPlayerSrc("youtube", "bad id"), null);
 assert.ok(allowlistedPlayerSrc("vimeo", "123")?.includes("player.vimeo.com/video/123"));
 assert.equal(allowlistedPlayerSrc("vimeo", "abc"), null);
 assert.ok(allowlistedPlayerSrc("tiktok", "7123456789012345678")?.includes("/embed/v2/"));
+assert.equal(
+  allowlistedPlayerSrc("reddit", "IAmA/2wwdgo"),
+  "https://embed.reddit.com/r/IAmA/comments/2wwdgo/",
+);
+assert.equal(allowlistedPlayerSrc("reddit", "bad id"), null);
+assert.equal(allowlistedPlayerSrc("reddit", "https://reddit.com/r/x"), null);
+assert.equal(
+  allowlistedPlayerSrc("instagram", "p/CsK8y0oP9xq"),
+  "https://www.instagram.com/p/CsK8y0oP9xq/embed/",
+);
+assert.equal(
+  allowlistedPlayerSrc("instagram", "reel/AbCd123"),
+  "https://www.instagram.com/reel/AbCd123/embed/",
+);
+assert.equal(allowlistedPlayerSrc("instagram", "p/bad code"), null);
 
 assert.equal(
   readableFallbackTitle("https://www.instagram.com/p/CsK8y0oP9xq/"),

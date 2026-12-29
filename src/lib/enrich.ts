@@ -416,15 +416,26 @@ export async function enrichLinkContents(url: string): Promise<{
           (await enrichX(url)) ||
           ogFallback((pageMeta = await fetchPageMeta(url)), url, "x_oembed_failed");
         break;
-      case "reddit":
-        preview =
-          (await enrichReddit(url)) ||
-          ogFallback(
-            (pageMeta = await fetchPageMeta(url)),
-            url,
-            "reddit_json_failed",
-          );
+      case "reddit": {
+        const reddit = await enrichReddit(url);
+        const redditEmbed = detected.id
+          ? ({ provider: "reddit" as const, id: detected.id })
+          : null;
+        if (reddit) {
+          preview = { ...reddit, embed: redditEmbed };
+        } else {
+          pageMeta = await fetchPageMeta(url);
+          preview = {
+            ...ogFallback(pageMeta, url, "reddit_json_failed"),
+            // Browser-side embed.reddit.com — server JSON is blocked
+            kind: redditEmbed ? "social" : "og",
+            embed: redditEmbed,
+            site_name: "Reddit",
+            excerpt: readableFallbackTitle(url),
+          };
+        }
         break;
+      }
       case "tiktok":
         preview =
           (await enrichTikTok(url, detected.id)) ||
@@ -434,15 +445,25 @@ export async function enrichLinkContents(url: string): Promise<{
             "tiktok_oembed_failed",
           );
         break;
-      case "instagram":
-        preview =
-          (await enrichInstagram(url)) ||
-          ogFallback(
-            (pageMeta = await fetchPageMeta(url)),
-            url,
-            "instagram_oembed_failed",
-          );
+      case "instagram": {
+        const ig = await enrichInstagram(url);
+        const igEmbed = detected.id
+          ? ({ provider: "instagram" as const, id: detected.id })
+          : null;
+        if (ig) {
+          preview = { ...ig, embed: igEmbed };
+        } else {
+          pageMeta = await fetchPageMeta(url);
+          preview = {
+            ...ogFallback(pageMeta, url, "instagram_oembed_failed"),
+            kind: igEmbed ? "social" : "og",
+            embed: igEmbed,
+            site_name: "Instagram",
+            excerpt: readableFallbackTitle(url),
+          };
+        }
         break;
+      }
       case "direct_image":
         preview = await enrichDirectMedia(url, "image");
         break;
