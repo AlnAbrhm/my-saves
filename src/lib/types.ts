@@ -1,3 +1,5 @@
+import type { PreviewData } from "./preview-types";
+
 export type ContentType = "link" | "image" | "note" | "pdf" | "other";
 export type ItemSource = "extension" | "web" | "other";
 export type ItemStatus = "pending" | "ready" | "failed";
@@ -27,6 +29,7 @@ export type Item = {
   source: ItemSource;
   status: ItemStatus;
   raw_meta: Record<string, unknown>;
+  preview_data: PreviewData | Record<string, never>;
   created_at: string;
   updated_at: string;
   categories: Category[];

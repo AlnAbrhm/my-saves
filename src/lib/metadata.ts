@@ -1,3 +1,5 @@
+import { safeFetch } from "./ssrf";
+
 export type PageMeta = {
   title: string | null;
   description: string | null;
@@ -5,11 +7,6 @@ export type PageMeta = {
   site_name: string | null;
   favicon_url: string | null;
 };
-
-const META_TIMEOUT_MS = 8000;
-
-const BROWSER_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
 function decodeEntities(s: string): string {
   return s
@@ -24,7 +21,6 @@ function decodeEntities(s: string): string {
     );
 }
 
-/** Read meta content for property/name, tolerant of attribute order and quotes. */
 function attr(html: string, property: string): string | null {
   const esc = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const patterns = [
@@ -34,10 +30,6 @@ function attr(html: string, property: string): string | null {
     ),
     new RegExp(
       `<meta[^>]+content\\s*=\\s*["']([^"']+)["'][^>]+(?:property|name)\\s*=\\s*["']${esc}["']`,
-      "i",
-    ),
-    new RegExp(
-      `<meta[^>]+(?:property|name)\\s*=\\s*${esc}[^>]+content\\s*=\\s*["']([^"']+)["']`,
       "i",
     ),
   ];
@@ -75,14 +67,13 @@ function absolutize(base: string, maybe: string | null): string | null {
 
 function faviconFallback(pageUrl: string): string | null {
   try {
-    const u = new URL(pageUrl);
-    return `${u.origin}/favicon.ico`;
+    return `${new URL(pageUrl).origin}/favicon.ico`;
   } catch {
     return null;
   }
 }
 
-/** Fetch OG/title/image for a URL. Never throws — returns empty fields on failure. */
+/** Fetch OG/title/image. Uses SSRF-safe fetch. Never throws. */
 export async function fetchPageMeta(url: string): Promise<PageMeta> {
   const empty: PageMeta = {
     title: null,
@@ -91,21 +82,10 @@ export async function fetchPageMeta(url: string): Promise<PageMeta> {
     site_name: null,
     favicon_url: faviconFallback(url),
   };
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), META_TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      redirect: "follow",
-      headers: {
-        "user-agent": BROWSER_UA,
-        accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "accept-language": "en-US,en;q=0.9",
-      },
-    });
-    if (!res.ok) return empty;
-    const ctype = res.headers.get("content-type") ?? "";
-    // Some hosts omit content-type or serve html as text/plain
+    const res = await safeFetch(url, { maxBytes: 300_000 });
+    if (res.status < 200 || res.status >= 300) return empty;
+    const ctype = res.contentType;
     const looksHtml =
       ctype.includes("html") ||
       ctype.includes("xml") ||
@@ -113,7 +93,7 @@ export async function fetchPageMeta(url: string): Promise<PageMeta> {
       ctype.includes("text/plain");
     if (!looksHtml) return empty;
     const finalUrl = res.url || url;
-    const html = (await res.text()).slice(0, 300_000);
+    const html = res.body.toString("utf8");
 
     const title =
       attr(html, "og:title") || attr(html, "twitter:title") || titleTag(html);
@@ -148,7 +128,5 @@ export async function fetchPageMeta(url: string): Promise<PageMeta> {
     };
   } catch {
     return empty;
-  } finally {
-    clearTimeout(timer);
   }
 }

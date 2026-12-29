@@ -4,7 +4,7 @@ import {
   requireViewer,
   withCors,
 } from "@/lib/api";
-import { createItem, listCategories, listItems } from "@/lib/items";
+import { createItem, listItems } from "@/lib/items";
 import type { ContentType, CreateItemInput } from "@/lib/types";
 
 export async function OPTIONS(request: Request) {
@@ -18,21 +18,11 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q") ?? undefined;
   const type = (searchParams.get("type") ?? "") as ContentType | "";
-  const category = searchParams.get("category") ?? undefined;
-  const tag = searchParams.get("tag") ?? undefined;
-  const include = searchParams.get("include");
 
   const items = await listItems({
     q,
     type: type || undefined,
-    category,
-    tag,
   });
-
-  if (include === "meta") {
-    const categories = await listCategories();
-    return withCors(request, json({ items, categories }));
-  }
   return withCors(request, json({ items }));
 }
 

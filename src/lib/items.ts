@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "./db";
-import { fetchPageMeta } from "./metadata";
+import { enrichLinkContents } from "./enrich";
+import type { PreviewData } from "./preview-types";
 import type {
   Category,
   ContentType,
@@ -23,6 +24,7 @@ type ItemRow = {
   source: ItemSource;
   status: "pending" | "ready" | "failed";
   raw_meta: Record<string, unknown> | string;
+  preview_data?: PreviewData | Record<string, unknown> | string | null;
   created_at: string | Date;
   updated_at: string | Date;
 };
@@ -31,15 +33,16 @@ function asIso(v: string | Date): string {
   return v instanceof Date ? v.toISOString() : String(v);
 }
 
-function parseMeta(raw: ItemRow["raw_meta"]): Record<string, unknown> {
+function parseJson<T>(raw: unknown, fallback: T): T {
+  if (raw == null) return fallback;
   if (typeof raw === "string") {
     try {
-      return JSON.parse(raw) as Record<string, unknown>;
+      return JSON.parse(raw) as T;
     } catch {
-      return {};
+      return fallback;
     }
   }
-  return raw ?? {};
+  return raw as T;
 }
 
 async function attachRelations(rows: ItemRow[]): Promise<Item[]> {
@@ -94,7 +97,8 @@ async function attachRelations(rows: ItemRow[]): Promise<Item[]> {
     content_type: r.content_type,
     source: r.source,
     status: r.status,
-    raw_meta: parseMeta(r.raw_meta),
+    raw_meta: parseJson(r.raw_meta, {}),
+    preview_data: parseJson(r.preview_data, {}),
     created_at: asIso(r.created_at),
     updated_at: asIso(r.updated_at),
     categories: catsBy.get(r.id) ?? [],
@@ -111,8 +115,6 @@ export async function getItem(id: string): Promise<Item | null> {
 export async function listItems(opts: {
   q?: string;
   type?: ContentType | "";
-  category?: string;
-  tag?: string;
   limit?: number;
 }): Promise<Item[]> {
   const limit = Math.min(Math.max(opts.limit ?? 100, 1), 200);
@@ -123,27 +125,21 @@ export async function listItems(opts: {
     params.push(`%${opts.q.trim()}%`);
     const i = params.length;
     where.push(
-      `(coalesce(items.title,'') ilike $${i} or coalesce(items.description,'') ilike $${i} or coalesce(items.note,'') ilike $${i} or coalesce(items.url,'') ilike $${i} or exists (
-        select 1 from item_tags it join tags t on t.id = it.tag_id
-        where it.item_id = items.id and t.name ilike $${i}
-      ))`,
+      `(coalesce(items.title,'') ilike $${i}
+        or coalesce(items.description,'') ilike $${i}
+        or coalesce(items.note,'') ilike $${i}
+        or coalesce(items.url,'') ilike $${i}
+        or coalesce(items.preview_data->>'text','') ilike $${i}
+        or coalesce(items.preview_data->>'excerpt','') ilike $${i}
+        or exists (
+          select 1 from item_tags it join tags t on t.id = it.tag_id
+          where it.item_id = items.id and t.name ilike $${i}
+        ))`,
     );
   }
   if (opts.type) {
     params.push(opts.type);
     where.push(`items.content_type = $${params.length}`);
-  }
-  if (opts.category) {
-    params.push(opts.category);
-    where.push(
-      `exists (select 1 from item_categories ic join categories c on c.id = ic.category_id where ic.item_id = items.id and c.slug = $${params.length})`,
-    );
-  }
-  if (opts.tag) {
-    params.push(opts.tag);
-    where.push(
-      `exists (select 1 from item_tags it join tags t on t.id = it.tag_id where it.item_id = items.id and t.slug = $${params.length})`,
-    );
   }
 
   params.push(limit);
@@ -169,6 +165,14 @@ export type CreateItemResult = {
   item: Item;
   duplicate: boolean;
 };
+
+function needsContentBackfill(row: ItemRow): boolean {
+  const preview = parseJson<PreviewData | Record<string, never>>(
+    row.preview_data,
+    {},
+  );
+  return !preview || !("kind" in preview) || !preview.kind;
+}
 
 export async function createItem(
   input: CreateItemInput,
@@ -197,9 +201,11 @@ export async function createItem(
       [canonical],
     );
     if (existing[0]) {
-      // Soft re-enrich if the saved link has no preview image yet
-      if (content_type === "link" && !existing[0].image_url) {
-        const enriched = await enrichLinkPreview(existing[0].id, canonical);
+      if (
+        (content_type === "link" || content_type === "image") &&
+        needsContentBackfill(existing[0])
+      ) {
+        const enriched = await applyLinkEnrichment(existing[0].id, canonical);
         if (enriched) return { item: enriched, duplicate: true };
       }
       const items = await attachRelations(existing);
@@ -207,20 +213,26 @@ export async function createItem(
     }
   }
 
-  // Enrich links with OG metadata (never blocks save)
+  let preview: PreviewData | Record<string, never> = {};
   let rawMeta: Record<string, unknown> = {};
-  if (content_type === "link" && canonical) {
-    const meta = await fetchPageMeta(canonical);
-    rawMeta = { og: meta };
-    title = title || meta.title;
-    description = description || meta.description;
-    // Prefer OG image; apple-touch / icon only as last-resort card visual
-    image_url = image_url || meta.image_url || meta.favicon_url;
+
+  if ((content_type === "link" || content_type === "image") && canonical) {
+    try {
+      const enriched = await enrichLinkContents(canonical);
+      preview = enriched.preview;
+      title = title || enriched.title;
+      description = description || enriched.description;
+      image_url = image_url || enriched.image_url;
+      rawMeta = { og: { from: "enrich" } };
+      if (enriched.preview.kind === "media" && enriched.preview.media_type === "image") {
+        content_type = "image";
+      }
+    } catch {
+      preview = { kind: "og", fallback_reason: "enrich_failed" };
+    }
   }
 
-  if (content_type === "image" && !title) {
-    title = "Image";
-  }
+  if (content_type === "image" && !title) title = "Image";
   if (content_type === "note" && !title) {
     title = (note ?? "Note").slice(0, 80);
   }
@@ -229,8 +241,8 @@ export async function createItem(
   await sql(
     `insert into items (
       id, url, canonical_url, title, note, description, image_url,
-      content_type, source, status, raw_meta
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready',$10::jsonb)`,
+      content_type, source, status, raw_meta, preview_data
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready',$10::jsonb,$11::jsonb)`,
     [
       id,
       url,
@@ -242,6 +254,7 @@ export async function createItem(
       content_type,
       source,
       JSON.stringify(rawMeta),
+      JSON.stringify(preview),
     ],
   );
 
@@ -250,38 +263,36 @@ export async function createItem(
   return { item, duplicate: false };
 }
 
-async function enrichLinkPreview(
+async function applyLinkEnrichment(
   id: string,
   pageUrl: string,
 ): Promise<Item | null> {
-  const meta = await fetchPageMeta(pageUrl);
-  const image = meta.image_url || meta.favicon_url;
-  if (!image && !meta.title && !meta.description) return null;
+  const enriched = await enrichLinkContents(pageUrl);
   await sql(
     `update items set
       title = coalesce(nullif(title, ''), $2),
       description = coalesce(nullif(description, ''), $3),
-      image_url = coalesce(image_url, $4),
-      raw_meta = coalesce(raw_meta, '{}'::jsonb) || $5::jsonb,
+      image_url = coalesce($4, image_url),
+      preview_data = $5::jsonb,
       updated_at = now()
      where id = $1`,
-    [id, meta.title, meta.description, image, JSON.stringify({ og: meta })],
+    [
+      id,
+      enriched.title,
+      enriched.description,
+      enriched.image_url,
+      JSON.stringify(enriched.preview),
+    ],
   );
   return getItem(id);
 }
 
-/** Re-fetch OG/title/image for an existing link item. */
+/** Re-fetch link contents for an existing item (backfill older saves). */
 export async function refreshItemPreview(id: string): Promise<Item | null> {
   const item = await getItem(id);
   if (!item) return null;
   const pageUrl = item.canonical_url || item.url;
   if (!pageUrl || item.content_type === "note") return item;
-  const enriched = await enrichLinkPreview(id, pageUrl);
+  const enriched = await applyLinkEnrichment(id, pageUrl);
   return enriched ?? item;
-}
-
-export async function listCategories(): Promise<Category[]> {
-  return sql<Category>(
-    `select id, name, slug, color from categories order by name`,
-  );
 }
