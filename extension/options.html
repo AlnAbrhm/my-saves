@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>my-saves options</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1a1f24;
+        --muted: #5c6670;
+        --accent: #2f6f5e;
+        --paper: #f3f5f4;
+        --line: rgba(26, 31, 36, 0.1);
+      }
+      body {
+        margin: 0;
+        font: 15px/1.45 system-ui, sans-serif;
+        color: var(--ink);
+        background: linear-gradient(180deg, #f3f5f4, #e6ebe8);
+        min-height: 100vh;
+      }
+      main {
+        max-width: 28rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.35rem;
+      }
+      p {
+        color: var(--muted);
+        margin: 0 0 1.25rem;
+      }
+      label {
+        display: block;
+        font-size: 0.85rem;
+        margin: 0.85rem 0 0.35rem;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 2.6rem;
+        border: 1px solid var(--line);
+        border-radius: 0.55rem;
+        padding: 0.55rem 0.75rem;
+        background: rgba(255, 255, 255, 0.75);
+      }
+      button {
+        margin-top: 1.1rem;
+        min-height: 2.6rem;
+        border: 0;
+        border-radius: 0.55rem;
+        padding: 0 1rem;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #status {
+        margin-top: 0.75rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+        min-height: 1.2em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>my-saves</h1>
+      <p>
+        Personal only. Paste your Cursor API key (for the published private app)
+        and the app base URL.
+      </p>
+      <form id="form">
+        <label for="apiBaseUrl">App base URL</label>
+        <input
+          id="apiBaseUrl"
+          name="apiBaseUrl"
+          type="url"
+          placeholder="http://localhost:3000"
+          autocomplete="off"
+        />
+        <label for="apiKey">Personal API key</label>
+        <input
+          id="apiKey"
+          name="apiKey"
+          type="password"
+          placeholder="Cursor API key"
+          autocomplete="off"
+        />
+        <button type="submit">Save settings</button>
+        <div id="status" role="status"></div>
+      </form>
+    </main>
+    <script src="options.js" type="module"></script>
+  </body>
+</html>
