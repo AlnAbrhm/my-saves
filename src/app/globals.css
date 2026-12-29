@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #1a1f24;
+  --ink-muted: #5c6670;
+  --paper: #f3f5f4;
+  --paper-deep: #e6ebe8;
+  --accent: #2f6f5e;
+  --accent-soft: #d7ebe3;
+  --line: rgba(26, 31, 36, 0.08);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-enter: 420ms;
+  --duration-settle: 560ms;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-line: var(--line);
+  --font-sans: var(--font-manrope);
+  --font-display: var(--font-fraunces);
+}
+
+body {
+  background:
+    radial-gradient(120% 80% at 12% -10%, #dff0e8 0%, transparent 55%),
+    radial-gradient(90% 70% at 100% 0%, #e8eef3 0%, transparent 50%),
+    linear-gradient(180deg, var(--paper) 0%, var(--paper-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-manrope), ui-sans-serif, sans-serif;
+  min-height: 100dvh;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes brand-settle {
+  from {
+    opacity: 0;
+    letter-spacing: 0.04em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: -0.02em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-rise,
+  .motion-brand {
+    animation: none !important;
+  }
+}
+
+.motion-brand {
+  animation: brand-settle var(--duration-settle) var(--ease-out) both;
+}
+
+.motion-rise {
+  animation: rise-in var(--duration-enter) var(--ease-out) both;
+}
+
+.motion-rise-delay {
+  animation-delay: 80ms;
+}
+
+.motion-rise-delay-2 {
+  animation-delay: 160ms;
+}
